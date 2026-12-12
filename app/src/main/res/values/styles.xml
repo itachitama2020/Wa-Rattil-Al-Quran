@@ -1,0 +1,17 @@
+<resources>
+    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:statusBarColor">#FCF7ED</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:navigationBarColor">#F0E7D6</item>
+        <item name="android:colorAccent">#704000</item>
+        <item name="android:windowBackground">#FCF7ED</item>
+        <item name="android:alertDialogTheme">@style/GoldDialog</item>
+    </style>
+    <style name="GoldDialog" parent="android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:windowBackground">#FCF7ED</item>
+        <item name="android:colorAccent">#704000</item>
+        <item name="android:textColorPrimary">#301E05</item>
+    </style>
+</resources>

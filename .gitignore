@@ -1,0 +1,16 @@
+.gradle/
+build/
+app/build/
+build-check/
+.tools/
+local.properties
+*.jks
+*.keystore
+
+# Audio is streamed or downloaded by the user outside the APK.
+*.mp3
+*.m4a
+*.wav
+*.ogg
+*.aac
+app/src/main/assets/recitation/
