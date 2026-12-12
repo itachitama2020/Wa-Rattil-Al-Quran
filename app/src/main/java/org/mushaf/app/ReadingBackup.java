@@ -64,7 +64,7 @@ final class ReadingBackup {
         if (checkedInteger(json, "schema", SCHEMA, SCHEMA) != SCHEMA) throw new IOException("Invalid backup version");
         PrintIndex.Edition.valueOf(json.getString("edition"));
         if (json.has("hafs_style") && (!(json.get("hafs_style") instanceof String style)
-                || !java.util.Set.of("PRINT", "TAJWEED", "INK").contains(style)))
+                || !("PRINT".equals(style) || "TAJWEED".equals(style) || "INK".equals(style))))
             throw new IOException("Invalid Hafs style");
         PrintedPage.Paper.valueOf(json.getString("paper"));
         if (json.has("reminder_surah")) {

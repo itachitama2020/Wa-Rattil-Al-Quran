@@ -260,7 +260,7 @@ public class RobolectricCheck {
         new ReadingJournal(prefs).save(ReadingJournal.Shelf.NOTES,notePlace,"ملاحظة الآية الأولى",120);
         var chapterPlace=new ReadingJournal.Place(PrintIndex.Edition.HAFS,604,new PrintIndex.Address(114,1),true);
         new ReadingJournal(prefs).save(ReadingJournal.Shelf.NOTES,chapterPlace,"سورة الناس",120);
-        prefs.edit().putBoolean("glass_finish",true).putBoolean("reader_split",true).commit();
+        prefs.edit().putBoolean("glass_finish",true).putBoolean("reader_split",true).putString("hafs_style","INK").commit();
         byte[] bytes = ReadingBackup.export(prefs);
         Assert.assertFalse(new String(bytes,java.nio.charset.StandardCharsets.UTF_8).contains("not-exported"));
         ReadingSnapshot.save(context,prefs,0);
@@ -268,7 +268,10 @@ public class RobolectricCheck {
         ReadingSnapshot.changed(context,prefs);
         Assert.assertEquals(21, ReadingSnapshot.read(context,indexes).getInt("reminder_hour"));
         var parsed = ReadingBackup.parse(new java.io.ByteArrayInputStream(bytes), indexes);
-        parsed.put("hafs_style","INK");
+        Assert.assertEquals("INK",parsed.getString("hafs_style"));
+        var unknownStyle = new org.json.JSONObject(parsed.toString()).put("hafs_style","unknown");
+        Assert.assertThrows(java.io.IOException.class, () -> ReadingBackup.parse(
+            new java.io.ByteArrayInputStream(unknownStyle.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)), indexes));
         prefs.edit().clear().putInt("mark_page_warsh", 2).putString("paper", "WHITE").commit();
         ReadingBackup.restore(parsed, prefs);
         Assert.assertEquals(86, prefs.getInt("mark_page_warsh", 0));
@@ -292,7 +295,11 @@ public class RobolectricCheck {
         Assert.assertEquals(2,prefs.getInt("update_mode",0));
         var legacy=new org.json.JSONObject(parsed.toString());
         for(String key:new String[]{"backup_auto","reminder_enabled","reminder_hour","reminder_minute","reminder_surah","update_mode"}) legacy.remove(key);
-        ReadingBackup.restore(legacy,prefs);
+        legacy.remove("hafs_style");
+        var oldSnapshot = ReadingBackup.parse(new java.io.ByteArrayInputStream(
+            legacy.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)), indexes);
+        ReadingBackup.restore(oldSnapshot,prefs);
+        Assert.assertEquals("INK",prefs.getString("hafs_style",""));
         Assert.assertFalse(ReadingSnapshot.automatic(prefs));
         Assert.assertTrue(prefs.getBoolean("reminder_enabled",false));
         Assert.assertEquals(31, prefs.getInt("plan_next", 0));
