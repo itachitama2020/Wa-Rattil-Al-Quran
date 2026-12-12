@@ -25,7 +25,8 @@ for edition in ("hafs", "warsh"):
     folder = assets / edition
     indexes = json.loads((folder / "index.json").read_text(encoding="utf-8"))
     all_pages[edition] = {}
-    for page in (1, 2, 42, 50, 62, 604):
+    preview_pages = (1, 2, 42, 604) if edition == "hafs" else (1, 2, 604)
+    for page in preview_pages:
         src = folder / f"{page:03}.svg"
         if not src.is_file():
             continue

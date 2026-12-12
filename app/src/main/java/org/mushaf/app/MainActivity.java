@@ -49,6 +49,14 @@ public final class MainActivity extends Activity {
     private Future<?> loading;
     private Future<?> loadingCompanion;
     private byte[] currentArtwork;
+    private enum HafsStyle {
+        PRINT("المدينة ١٤٤١هـ · حفص"),
+        TAJWEED("حفص · تخطيط ترتيل · تجويد ملوّن"),
+        INK("حفص · تخطيط ترتيل · حبر أسود");
+        final String label;
+        HafsStyle(String label) { this.label = label; }
+    }
+    private HafsStyle hafsStyle = HafsStyle.PRINT;
     private ReaderFrame currentPaperFrame;
     private LinearLayout readerMarkers;
     private RecitationDialog recitation;
@@ -157,6 +165,7 @@ public final class MainActivity extends Activity {
         fillHeight = preferences.getBoolean("reader_fill_height", false);
         borderless = preferences.getBoolean("reader_borderless", false);
         edition = enumValue(PrintIndex.Edition.class, preferences.getString("edition", ""), edition);
+        hafsStyle = enumValue(HafsStyle.class, preferences.getString("hafs_style", ""), HafsStyle.PRINT);
         splitReader = preferences.getBoolean("reader_split",false) && !isTextReader();
         paper = enumValue(PrintedPage.Paper.class, preferences.getString("paper", ""), paper);
     }
@@ -481,9 +490,10 @@ public final class MainActivity extends Activity {
         status.setGravity(Gravity.CENTER);
         paperFrame.addView(status, new FrameLayout.LayoutParams(-1, -1));
         List<PrintIndex.Address> addresses = index().verses(target);
+        boolean tajweed = selected == PrintIndex.Edition.HAFS && hafsStyle != HafsStyle.PRINT && pages.includesTajweed();
         loading = worker.submit(() -> {
             byte[] svg;
-            try { svg = pages.load(selected, target, addresses); }
+            try { svg = pages.load(selected, target, addresses, tajweed); }
             catch (Exception error) {
                 android.util.Log.w("Mushaf", "Printed page could not be loaded", error);
                 runOnUiThread(() -> {
@@ -566,15 +576,17 @@ public final class MainActivity extends Activity {
         var status = text("جارٍ فتح الصفحة…", 14);
         status.setGravity(Gravity.CENTER);
         frame.addView(status, new FrameLayout.LayoutParams(-1, -1));
+        boolean tajweed = selected == PrintIndex.Edition.HAFS && hafsStyle != HafsStyle.PRINT && pages.includesTajweed();
+        boolean blackInk = tajweed && hafsStyle == HafsStyle.INK;
         loadingCompanion = worker.submit(() -> {
             try {
-                byte[] svg = pages.load(selected, target, addresses);
+                byte[] svg = pages.load(selected, target, addresses, tajweed);
                 runOnUiThread(() -> {
                     if (!frame.isAttachedToWindow() || isDestroyed()) return;
                     companionView = new PrintedPage(this);
                     frame.removeView(status);
                     frame.setArtwork(companionView);
-                    companionView.display(svg, paper, target, false, null, displayOption("night_reading", false));
+                    companionView.display(svg, paper, target, false, null, displayOption("night_reading", false), "", blackInk);
                 });
             } catch (Exception error) {
                 runOnUiThread(() -> status.setText("تعذّر فتح الصفحة."));
@@ -750,20 +762,9 @@ public final class MainActivity extends Activity {
         sheetButton(modes, "القرآن نصّي", "ت", textMode, false,
             hafs ? leaveSheet(sheet, () -> setReadingMode(true, false)) : null);
         var editions = sheetRow(body);
-        for (var item : PrintIndex.Edition.values()) {
-            var option = sheetButton(editions, item.label, null, item == edition, false, leaveSheet(sheet, () -> {
-                if (item != edition) { selectEdition(item); resumeReading(); }
-            }));
-            try (var sample = getAssets().open(item.folder() + "sample.png")) {
-                var preview = new android.graphics.drawable.BitmapDrawable(getResources(),
-                    android.graphics.BitmapFactory.decodeStream(sample));
-                preview.setBounds(0, 0, dp(96), dp(30));
-                option.setCompoundDrawables(null, preview, null, null);
-            } catch (java.io.IOException e) {
-                android.util.Log.w("Mushaf", "Edition thumbnail unavailable", e);
-            }
-            option.setSelected(item == edition);
-        }
+        String selectedEdition = edition == PrintIndex.Edition.HAFS && pages.includesTajweed()
+            ? hafsStyle.label : edition.label;
+        sheetButton(editions, selectedEdition, "▣", true, false, leaveSheet(sheet, this::chooseEdition));
         var caption = text("لون الخلفية", 13);
         strengthenLabel(caption);
         body.addView(caption);
@@ -1002,7 +1003,8 @@ public final class MainActivity extends Activity {
                 currentPaperFrame.setContentDescription(String.join("\n", descriptions));
             }
             pageView.display(currentArtwork, paper, page, fillHeight && !showingSpread(), currentVerse,
-                displayOption("night_reading", false), review == null ? "" : review.masks(index().verses(page)));
+                displayOption("night_reading", false), review == null ? "" : review.masks(index().verses(page)),
+                edition == PrintIndex.Edition.HAFS && hafsStyle == HafsStyle.INK && pages.includesTajweed());
         }
     }
 
@@ -1397,7 +1399,10 @@ public final class MainActivity extends Activity {
 
     private void showDownloads() {
         choose("إدارة التنزيلات", new String[]{"تنزيل صفحات المصحف", "تنزيل تلاوة سورة · ياسر سلامة", "التسجيلات المحمّلة"}, option -> {
-            if (option == 0) downloadPageRange();
+            if (option == 0 && pages.includesCompleteEditions()) {
+                show(dialog("صفحات المصحف").setMessage("جميع صفحات الطبعات المثبّتة جاهزة للقراءة دون إنترنت.")
+                    .setPositiveButton("تم", null));
+            } else if (option == 0) downloadPageRange();
             else if (option == 1) choose("تنزيل تلاوة سورة · حفص", Surahs.NAMES, item -> downloadRecitation(item + 1));
             else showOfflineAudio();
         });
@@ -2459,6 +2464,23 @@ public final class MainActivity extends Activity {
     }
 
     private void chooseEdition() {
+        if (pages.includesTajweed()) {
+            var choices = new ArrayList<ReaderOption>();
+            for (HafsStyle style : HafsStyle.values()) {
+                String label = edition == PrintIndex.Edition.HAFS && hafsStyle == style
+                    ? style.label + " · محدّد" : style.label;
+                choices.add(new ReaderOption(label, () -> selectHafsStyle(style)));
+            }
+            String warshLabel = PrintIndex.Edition.WARSH.label + (edition == PrintIndex.Edition.WARSH ? " · محدّد" : "");
+            choices.add(new ReaderOption(warshLabel, () -> {
+                if (edition == PrintIndex.Edition.WARSH) return;
+                selectEdition(PrintIndex.Edition.WARSH);
+                if (screen == Screen.READER) resumeReading();
+                else redraw();
+            }));
+            chooseActions("طبعة المصحف", choices);
+            return;
+        }
         PrintIndex.Edition[] editions = PrintIndex.Edition.values();
         String[] names = new String[editions.length];
         for (int i = 0; i < names.length; i++) names[i] = editions[i].label;
@@ -2468,6 +2490,18 @@ public final class MainActivity extends Activity {
             if (screen == Screen.READER) resumeReading();
             else redraw();
         });
+    }
+
+    private void selectHafsStyle(HafsStyle selected) {
+        boolean alreadyHafs = edition == PrintIndex.Edition.HAFS;
+        hafsStyle = selected;
+        splitReader = false;
+        preferences.edit().putString("hafs_style", selected.name())
+            .putBoolean("text_reading", false).putBoolean("reader_split", false).apply();
+        selectEdition(PrintIndex.Edition.HAFS);
+        if (screen != Screen.READER) redraw();
+        else if (alreadyHafs) openPage(page, currentVerse);
+        else resumeReading();
     }
 
     private void choosePaper() {

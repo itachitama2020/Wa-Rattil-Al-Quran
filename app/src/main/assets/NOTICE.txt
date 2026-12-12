@@ -21,3 +21,11 @@ Audio (streamed): Yasser Salama, Hafs, MP3Quran.
 https://mp3quran.org/ar/salamah
 Verse audio (streamed on demand, no audio files included): Yaser Salamah, Hafs, EveryAyah 128 kbps.
 https://everyayah.com/data/Yaser_Salamah_128kbps/
+
+QPC V4 display: Medina 1441H Hafs page layout and page fonts are sourced from the
+King Fahd Glorious Quran Printing Complex through the QUL ecosystem.
+https://qul.tarteel.ai/resources/mushaf-layout/kfgqpc-v4-layout-1441h-print
+https://qul.tarteel.ai/resources/font/qpc-v4-tajweed-font
+The glyph outlines and colors are rendered into SVG pages for this application.
+Original layout/font archive: https://github.com/SakinaDevGroup/KFGQPC_V4_tajweed
+Word/address reference: https://github.com/hussainsajib/qpc-v4-mushaf-bundle

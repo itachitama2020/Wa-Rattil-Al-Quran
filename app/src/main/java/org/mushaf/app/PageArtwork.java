@@ -38,6 +38,18 @@ final class PageArtwork {
         }
     }
 
+    boolean includesCompleteEditions() {
+        try (InputStream marker = context.getAssets().open("mushaf/offline.txt")) {
+            return marker.read() >= 0;
+        } catch (IOException absent) { return false; }
+    }
+
+    boolean includesTajweed() {
+        try (InputStream marker = context.getAssets().open("mushaf/tajweed/604.svg")) {
+            return marker.read() >= 0;
+        } catch (IOException absent) { return false; }
+    }
+
     private AtomicFile offlineFile(PrintIndex.Edition edition, String filename) {
         return new AtomicFile(new File(new File(context.getFilesDir(), "printed-v1.1.1-" + edition.key), filename));
     }
@@ -45,6 +57,15 @@ final class PageArtwork {
     private static String filename(int page) { return String.format(Locale.ROOT, "%03d.svg", page); }
 
     byte[] load(PrintIndex.Edition edition, int page, List<PrintIndex.Address> verses) throws Exception {
+        return load(edition, page, verses, false);
+    }
+
+    byte[] load(PrintIndex.Edition edition, int page, List<PrintIndex.Address> verses, boolean tajweed) throws Exception {
+        if (tajweed && edition == PrintIndex.Edition.HAFS) {
+            try (InputStream source = context.getAssets().open("mushaf/tajweed/" + filename(page))) {
+                return validate(PrintIndex.readBytes(source, MAX_BYTES), verses);
+            }
+        }
         String filename = filename(page);
         try (InputStream asset = context.getAssets().open(edition.folder() + filename)) {
             return validate(PrintIndex.readBytes(asset, MAX_BYTES), verses);

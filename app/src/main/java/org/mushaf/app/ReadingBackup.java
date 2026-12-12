@@ -25,6 +25,7 @@ final class ReadingBackup {
         json.put("schema", SCHEMA);
         json.put("backup_auto", ReadingSnapshot.automatic(prefs));
         json.put("reminder_enabled", prefs.getBoolean("reminder_enabled",false));
+        json.put("hafs_style", prefs.getString("hafs_style", "PRINT"));
         json.put("edition", prefs.getString("edition", "HAFS"));
         json.put("paper", prefs.getString("paper", "IVORY"));
         json.put("reversed_metals", prefs.getBoolean("reversed_metals", false));
@@ -62,6 +63,9 @@ final class ReadingBackup {
         JSONObject json = new JSONObject(new String(PrintIndex.readBytes(input, MAX_BYTES), StandardCharsets.UTF_8));
         if (checkedInteger(json, "schema", SCHEMA, SCHEMA) != SCHEMA) throw new IOException("Invalid backup version");
         PrintIndex.Edition.valueOf(json.getString("edition"));
+        if (json.has("hafs_style") && (!(json.get("hafs_style") instanceof String style)
+                || !java.util.Set.of("PRINT", "TAJWEED", "INK").contains(style)))
+            throw new IOException("Invalid Hafs style");
         PrintedPage.Paper.valueOf(json.getString("paper"));
         if (json.has("reminder_surah")) {
             checkedInteger(json, "reminder_surah", 0, 114);
@@ -162,6 +166,7 @@ final class ReadingBackup {
                 .putInt("reminder_hour",json.getInt("reminder_hour"))
                 .putInt("reminder_minute",json.getInt("reminder_minute"));
         }
+        if (json.has("hafs_style")) changes.putString("hafs_style", json.getString("hafs_style"));
         if (json.has("update_mode")) changes.putInt("update_mode",json.getInt("update_mode"));
         if (!changes.commit()) throw new IOException("Reading preferences could not be saved");
     }

@@ -88,6 +88,11 @@ final class PrintedPage extends WebView {
 
     void display(byte[] svg, Paper paper, int page, boolean fillHeight, PrintIndex.Address verse,
                  boolean night, String masks) {
+        display(svg, paper, page, fillHeight, verse, night, masks, false);
+    }
+
+    void display(byte[] svg, Paper paper, int page, boolean fillHeight, PrintIndex.Address verse,
+                 boolean night, String masks, boolean blackInk) {
         String data = Base64.encodeToString(svg, Base64.NO_WRAP);
         boolean expand = fillHeight && page > 2;
         String sizing = page <= 2 ? "data-keep-margins" : expand ? "data-fill-height" : "";
@@ -104,7 +109,7 @@ final class PrintedPage extends WebView {
             img{position:absolute;display:block;width:100%%;height:100%%;object-fit:contain;pointer-events:none;%s}</style>
             <div class='artwork' %s><div class='sheet'><img id='printed-page' %s %s alt='صفحة %d من المصحف' src='data:image/svg+xml;base64,%s'></div></div>
             <script>%s</script></html>
-            """, scriptPolicy, night ? "#242620" : paper.color, night ? "filter:invert(1)" : "",
+            """, scriptPolicy, night ? "#242620" : paper.color, blackInk ? (night ? "filter:grayscale(1) brightness(.65) contrast(8) invert(1)" : "filter:grayscale(1) brightness(.65) contrast(8)") : night ? "filter:invert(1) hue-rotate(180deg)" : "",
                 expand ? "data-pan" : "", sizing, focus, page, data, fitScript);
         setContentDescription("صفحة " + page + " من المصحف");
         loadDataWithBaseURL(null, html, "text/html", "UTF-8", null);

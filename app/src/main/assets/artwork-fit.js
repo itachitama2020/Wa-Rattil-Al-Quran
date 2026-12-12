@@ -74,16 +74,19 @@ if (printedPage) bindPrintedArtwork(printedPage, printedPage.closest('.artwork')
 
 // Extract only the edition's invisible ayah hit regions. The original image stays isolated.
 const printedRegions = new WeakMap();
+const originalArtwork = new WeakMap();
 const svgNamespace = 'http://www.w3.org/2000/svg';
 
 function verseRegions(image) {
-  if (!image?.complete || !image.naturalWidth) return null;
+  if (!image) return null;
   if (printedRegions.has(image)) return printedRegions.get(image);
+  if (!image.complete || !image.naturalWidth) return null;
   const source = image.getAttribute('src');
   if (!source?.startsWith('data:image/svg+xml;base64,')) return null;
   let result = null;
   try {
     const text = new TextDecoder().decode(Uint8Array.from(atob(source.split(',')[1]), c => c.charCodeAt(0)));
+    if (text.includes('data-word-verse=')) originalArtwork.set(image, {source, text});
     const svg = new DOMParser().parseFromString(text, 'image/svg+xml').documentElement;
     const box = svg.getAttribute('viewBox')?.trim().split(/[\s,]+/).map(Number);
     if (box?.length !== 4 || box.some(v => !Number.isFinite(v)) || box[2] <= 0 || box[3] <= 0) return null;
@@ -170,11 +173,24 @@ function maskPrintedVerses(image, csv) {
   sheet.querySelector('.verse-masks')?.remove();
   sheet.querySelector('.verse-selection')?.remove();
   image.dataset.masks = csv;
-  if (!csv) { image.style.visibility = 'visible'; return; }
-  image.style.visibility = 'hidden';
   const data = verseRegions(image);
+  const original = originalArtwork.get(image);
+  if (!csv) {
+    if (original) image.src = original.source;
+    image.style.visibility = 'visible';
+    return;
+  }
+  image.style.visibility = 'hidden';
   if (!data?.context) return;
   const keys = csv.split(',');
+  if (original) {
+    const hidden = new Set(keys);
+    // Word groups keep their positions. Hide only the ink belonging to the selected ayahs.
+    const text = original.text.replace(/<g data-word-verse="(\d{1,3}:\d{1,3})" /g,
+      (tag, key) => hidden.has(key) ? tag + 'visibility="hidden" ' : tag);
+    // Packed V4 uses ASCII paths, coordinates, and verse identifiers.
+    image.src = 'data:image/svg+xml;base64,' + btoa(text);
+  }
   const dark = image.hasAttribute('data-dark');
   const svg = document.createElementNS(svgNamespace,'svg');
   svg.classList.add('verse-masks');
@@ -193,7 +209,7 @@ function maskPrintedVerses(image, csv) {
     const group = add(svg,'g',{'data-key':key});
     const even = data.regions.indexOf(regions[0]) % 2 === 0;
     const paper = dark ? (even?'#323d40':'#3f494a') : (even?'#f5ead3':'#ece4d3');
-    for (const r of regions) add(group,'path',{d:r.path,fill:paper,stroke:paper,'stroke-width':1.15});
+    if (!original) for (const r of regions) add(group,'path',{d:r.path,fill:paper,stroke:paper,'stroke-width':1.15});
     // Find a point inside a wide part, even on a stepped or disjoint verse.
     const r = regions[0];
     const coords = r.path.match(/-?[\d.]+/g).map(Number);
@@ -217,9 +233,14 @@ function maskPrintedVerses(image, csv) {
       'text-anchor':'middle',fill:dark?'#faebc5':'#53442b','font-family':'Tahoma,Arial,sans-serif'});
     label.textContent = key.split(':')[1].replace(/[0-9]/g,d=>'٠١٢٣٤٥٦٧٨٩'[d]);
   }
-  sheet.append(svg);
-  positionVerseSelection(image);
-  image.style.visibility = 'visible';
+  const reveal = () => {
+    if (image.dataset.masks !== csv) return;
+    sheet.append(svg);
+    positionVerseSelection(image);
+    image.style.visibility = 'visible';
+  };
+  if (original) image.decode().then(reveal).catch(() => {});
+  else reveal();
 }
 
 if (printedPage?.dataset.masks) {

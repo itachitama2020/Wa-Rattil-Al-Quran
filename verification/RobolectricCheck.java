@@ -268,10 +268,12 @@ public class RobolectricCheck {
         ReadingSnapshot.changed(context,prefs);
         Assert.assertEquals(21, ReadingSnapshot.read(context,indexes).getInt("reminder_hour"));
         var parsed = ReadingBackup.parse(new java.io.ByteArrayInputStream(bytes), indexes);
+        parsed.put("hafs_style","INK");
         prefs.edit().clear().putInt("mark_page_warsh", 2).putString("paper", "WHITE").commit();
         ReadingBackup.restore(parsed, prefs);
         Assert.assertEquals(86, prefs.getInt("mark_page_warsh", 0));
         Assert.assertEquals("SAGE", prefs.getString("paper", ""));
+        Assert.assertEquals("INK", prefs.getString("hafs_style", ""));
         Assert.assertTrue(prefs.getBoolean("reader_split",false));
         Assert.assertTrue(prefs.getBoolean("glass_finish",false));
         Assert.assertEquals(collections,SurahGroups.read(prefs));
@@ -419,7 +421,7 @@ public class RobolectricCheck {
         var metadata = new org.json.JSONObject().put("versionCode",8).put("versionName","0.8.0")
             .put("sha256","b".repeat(64)).put("url","https://invalid.example/other");
         Assert.assertEquals(8,AppUpdates.parse(metadata.toString()).code());
-        Assert.assertTrue(AppUpdates.APK.endsWith("/Wa-Rattil-Al-Quran/main/download/Wa-Rattil-Al-Quran.apk"));
+        Assert.assertTrue(AppUpdates.APK.endsWith("/Wa-Rattil-Al-Quran/releases/latest/download/Wa-Rattil-Al-Quran.apk"));
         metadata.put("sha256","malformed");
         Assert.assertThrows(java.io.IOException.class,()->AppUpdates.parse(metadata.toString()));
         var prefs=context.getSharedPreferences("reading",Context.MODE_PRIVATE);
@@ -501,11 +503,8 @@ public class RobolectricCheck {
             var popup = ShadowAlertDialog.getLatestAlertDialog();
             var decor = popup.getWindow().getDecorView();
             Assert.assertTrue(label(decor, "العرض").isSelected());
-            for (var edition : PrintIndex.Edition.values()) {
-                var choice = label(decor, edition.label);
-                Assert.assertNotNull(choice.getCompoundDrawables()[1]);
-                Assert.assertEquals(edition == PrintIndex.Edition.HAFS, choice.isSelected());
-            }
+            Assert.assertNotNull(label(decor, PrintIndex.Edition.HAFS.label));
+            Assert.assertNull(label(decor, PrintIndex.Edition.WARSH.label));
             Assert.assertTrue(described(decor, "عاجي").isSelected());
             Assert.assertArrayEquals(GoldTheme.GOLD, colors(label(decor, "القرآن مصوّر")));
             Assert.assertArrayEquals(GoldTheme.SILVER, colors(label(decor, "القرآن نصّي")));

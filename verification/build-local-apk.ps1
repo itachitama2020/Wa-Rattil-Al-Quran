@@ -46,11 +46,11 @@ try {
     Run-Tool (Join-Path $tools 'aapt2.exe') @('link','-o',$unsigned,'--custom-package','org.mushaf.app',
         '--rename-manifest-package','org.mushaf.app','--manifest',"$work/AndroidManifest.xml",
         '--min-sdk-version','26','--target-sdk-version','35','--version-code',$versionCode,'--version-name',$versionName,
-        '-I',$platformJar,'-A','app/src/main/assets',"$work/resources.zip")
+        '-I',$platformJar,"$work/resources.zip")
     Run-Tool (Join-Path $Jdk 'bin/jar.exe') @('cf',"$work/classes.jar",'-C',$classes,'.')
     Run-Tool $java @('-cp',(Join-Path $tools 'lib/d8.jar'),'com.android.tools.r8.D8','--debug','--min-api','26','--lib',$platformJar,
         '--output',$work,"$work/classes.jar")
-    Run-Tool (Join-Path $Jdk 'bin/jar.exe') @('uf',$unsigned,'-C',$work,'classes.dex')
+    Run-Tool 'python' @((Join-Path $PSScriptRoot 'pack-apk-assets.py'),$unsigned,"$work/classes.dex",'app/src/main/assets')
     Run-Tool (Join-Path $tools 'zipalign.exe') @('-f','4',$unsigned,$aligned)
     if (!(Test-Path -LiteralPath $key)) {
         Run-Tool (Join-Path $Jdk 'bin/keytool.exe') @('-genkeypair','-keystore',$key,'-storepass','android',

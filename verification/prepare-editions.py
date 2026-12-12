@@ -1,6 +1,6 @@
-"""Pack edition-specific indexes and verified sample pages from Quran SVG 1.1.1."""
+"""Verify and pack the complete offline Medina editions from Quran SVG 1.1.1."""
 from pathlib import Path
-from zipfile import BadZipFile, ZipFile
+from zipfile import ZipFile
 import hashlib
 import json
 import xml.etree.ElementTree as ET
@@ -42,11 +42,11 @@ def main():
         folder = ASSETS / name
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "index.json").write_text(json.dumps(index, separators=(",", ":")), encoding="utf-8")
-        full = SOURCE / f"{name}-kfqc-svg.zip"
-        try:
-            illustrations = ZipFile(full)
-        except (FileNotFoundError, BadZipFile):
-            illustrations = None
+        prepared = SOURCE / f"complete-{name}-kfqc-svg.zip"
+        full = prepared if prepared.exists() else SOURCE / f"{name}-kfqc-svg.zip"
+        with full.open("rb") as stream:
+            if hashlib.file_digest(stream, "sha256").hexdigest() != ARTWORK_HASHES[name]:
+                raise ValueError(f"Incomplete or unverified archive: {full}")
 
         def save(page, data):
             root = ET.fromstring(data)
@@ -59,19 +59,13 @@ def main():
             assert addresses == set(index[str(page)]), (name, page, addresses ^ set(index[str(page)]))
             (folder / f"{page:03}.svg").write_bytes(data)
 
-        if illustrations:
-            with illustrations:
-                with full.open("rb") as stream:
-                    assert hashlib.file_digest(stream, "sha256").hexdigest() == ARTWORK_HASHES[name], full
-                members = {Path(key).name: key for key in illustrations.namelist()
-                           if re.fullmatch(r"\d{3}\.svg", Path(key).name)}
-                assert len(members) == PAGE_COUNT, name
-                for page in range(1, PAGE_COUNT + 1):
-                    save(page, illustrations.read(members[f"{page:03}.svg"]))
-        else:
-            for sample in SOURCE.glob(f"{name}-kfqc-*.svg"):
-                save(int(sample.stem.rsplit("-", 1)[-1]), sample.read_bytes())
+        with ZipFile(full) as illustrations:
+            members = {Path(key).name: key for key in illustrations.namelist()
+                       if re.fullmatch(r"\d{3}\.svg", Path(key).name)}
+            for page in range(1, PAGE_COUNT + 1):
+                save(page, illustrations.read(members[f"{page:03}.svg"]))
         print(f"{name}: {len(index)} pages, {len(keys)} verses, {len(list(folder.glob('*.svg')))} offline pages")
+    (ASSETS / "offline.txt").write_text("hafs 604\nwarsh 604\n", encoding="ascii")
 
 
 if __name__ == "__main__":

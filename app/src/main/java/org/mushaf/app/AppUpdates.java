@@ -26,9 +26,10 @@ import org.json.JSONObject;
 /** One fixed channel. Remote metadata cannot supply an alternate URL or package. */
 public final class AppUpdates extends JobService {
     private static final String BASE = "https://raw.githubusercontent.com/itachitama2020/Wa-Rattil-Al-Quran/main/download/";
-    static final String APK = BASE + "Wa-Rattil-Al-Quran.apk";
+    static final String APK = "https://github.com/itachitama2020/Wa-Rattil-Al-Quran/releases/latest/download/Wa-Rattil-Al-Quran.apk";
     static final int MANUAL = 0, CHECK = 1, AUTO = 2;
     static final String[] MODES = {"يدوي", "فحص تلقائي", "فحص وتنزيل تلقائي"};
+    private static final long MAX_APK_BYTES = 768L * 1024 * 1024;
     private static final int JOB = 49008;
     static final java.util.concurrent.ExecutorService NETWORK = Executors.newSingleThreadExecutor();
     private java.util.concurrent.Future<?> active;
@@ -71,7 +72,8 @@ public final class AppUpdates extends JobService {
         connection.setConnectTimeout(10000);
         connection.setReadTimeout(15000);
         connection.setUseCaches(false);
-        connection.setInstanceFollowRedirects(false);
+        // GitHub redirects release downloads from HTTPS to its release asset CDN.
+        connection.setInstanceFollowRedirects(APK.equals(url));
         if (connection.getResponseCode()!=200) {
             connection.disconnect();
             throw new IOException("Channel unavailable");
@@ -80,7 +82,7 @@ public final class AppUpdates extends JobService {
     }
 
     static Release check(Context c) throws Exception {
-        var connection=request(BASE+"version.json");
+        var connection=request(BASE+"offline-version.json");
         try (var in=connection.getInputStream()) {
             var release=parse(new String(PrintIndex.readBytes(in,4096),StandardCharsets.UTF_8));
             var installed=c.getPackageManager().getPackageInfo(c.getPackageName(),0);
@@ -102,7 +104,7 @@ public final class AppUpdates extends JobService {
     static File cached(Context c) { return new File(c.getCacheDir(),"verified-update.apk"); }
 
     private static boolean valid(Context c,File file,Release release) throws Exception {
-        if (!file.isFile() || file.length()>32*1024*1024) return false;
+        if (!file.isFile() || file.length()>MAX_APK_BYTES) return false;
         var hash=MessageDigest.getInstance("SHA-256");
         try (var in=new java.io.FileInputStream(file)) {
             byte[] buf=new byte[32768];
@@ -122,10 +124,10 @@ public final class AppUpdates extends JobService {
             var connection=request(APK);
             try (var in=connection.getInputStream();var out=new java.io.FileOutputStream(temp)) {
                 byte[] buf=new byte[32768];
-                int total=0;
+                long total=0;
                 for (int n;(n=in.read(buf))!=-1;) {
                     total+=n;
-                    if (total>32*1024*1024 || Thread.currentThread().isInterrupted() || (automatic && mode(c)!=AUTO))
+                    if (total>MAX_APK_BYTES || Thread.currentThread().isInterrupted() || (automatic && mode(c)!=AUTO))
                         throw new IOException("Interrupted or oversized update");
                     out.write(buf,0,n);
                 }
